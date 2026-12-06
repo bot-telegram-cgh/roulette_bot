@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ruleta sorpresa</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #14121f);
+    --text: var(--tg-theme-text-color, #ffffff);
+    --hint: var(--tg-theme-hint-color, #a9a6c4);
+    --btn: var(--tg-theme-button-color, #7c5cff);
+    --btn-text: var(--tg-theme-button-text-color, #ffffff);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; padding: 20px; text-align: center; -webkit-user-select: none; user-select: none;
+  }
+  h1 { font-size: 22px; margin: 0; }
+  p  { margin: 0; color: var(--hint); font-size: 15px; }
+  .wheel-wrap { position: relative; width: min(82vw, 340px); aspect-ratio: 1; }
+  .pointer {
+    position: absolute; top: -6px; left: 50%; transform: translateX(-50%); z-index: 2;
+    width: 0; height: 0; border-left: 16px solid transparent; border-right: 16px solid transparent;
+    border-top: 30px solid #ffd447; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5));
+  }
+  canvas {
+    width: 100%; height: 100%; border-radius: 50%;
+    box-shadow: 0 0 0 6px #ffd447, 0 10px 30px rgba(0,0,0,.45);
+    transition: transform 4.5s cubic-bezier(0.12, 0.8, 0.18, 1);
+  }
+  button {
+    border: 0; border-radius: 14px; padding: 14px 28px; font-size: 18px; font-weight: 700;
+    background: var(--btn); color: var(--btn-text); cursor: pointer; min-width: 220px;
+  }
+  button:disabled { opacity: .5; }
+  #result { display: none; flex-direction: column; gap: 14px; align-items: center; }
+  #prize { font-size: 26px; font-weight: 800; word-break: break-all; }
+  .error { color: #ff6b6b; }
+</style>
+</head>
+<body>
+  <h1>🎁 Contenido sorpresa</h1>
+  <p id="subtitle">Gira gratis y mira qué te toca</p>
+
+  <div class="wheel-wrap">
+    <div class="pointer"></div>
+    <canvas id="wheel" width="680" height="680"></canvas>
+  </div>
+
+  <button id="spinBtn">🎡 ¡Girar!</button>
+
+  <div id="result">
+    <p>Te ha tocado:</p>
+    <div id="prize"></div>
+    <button id="payBtn"></button>
+    <p>Si no te interesa, no pagas nada.</p>
+  </div>
+
+<script>
+(function () {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+
+  // ---- Leer lo que manda el bot en la dirección ----
+  const q = new URLSearchParams(location.search);
+  const items = (q.get("items") || "").split("|").map(s => s.trim()).filter(Boolean);
+  const win = parseInt(q.get("win"), 10);
+  const pay = q.get("pay") || "";
+  const price = q.get("price") || "15 €";
+
+  const spinBtn = document.getElementById("spinBtn");
+  const subtitle = document.getElementById("subtitle");
+
+  if (items.length < 2 || !Number.isInteger(win) || win < 0 || win >= items.length) {
+    subtitle.textContent = "Abre la ruleta desde el bot de Telegram (/get_roulette).";
+    subtitle.className = "error";
+    spinBtn.style.display = "none";
+    return;
+  }
+
+  // ---- Dibujar la ruleta ----
+  const colors = ["#7c5cff", "#ff5c8a", "#22c1a4", "#ff9f1c", "#3a86ff", "#e63946", "#8ac926", "#c77dff"];
+  const canvas = document.getElementById("wheel");
+  const ctx = canvas.getContext("2d");
+  const size = canvas.width, r = size / 2;
+  const seg = (Math.PI * 2) / items.length;
+
+  for (let i = 0; i < items.length; i++) {
+    // Empieza arriba (-90°) y va en el sentido del reloj
+    const a0 = -Math.PI / 2 + i * seg, a1 = a0 + seg;
+    ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, r, a0, a1); ctx.closePath();
+    let color = colors[i % colors.length];
+    if (i === items.length - 1 && i % colors.length === 0) color = colors[1]; // que no se repitan colores vecinos
+    ctx.fillStyle = color; ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 3; ctx.stroke();
+
+    ctx.save();
+    ctx.translate(r, r); ctx.rotate(a0 + seg / 2);
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff"; ctx.font = "bold 34px sans-serif";
+    let label = items[i]; if (label.length > 14) label = label.slice(0, 13) + "…";
+    ctx.fillText(label, r - 26, 0);
+    ctx.restore();
+  }
+  ctx.beginPath(); ctx.arc(r, r, 38, 0, Math.PI * 2); ctx.fillStyle = "#ffd447"; ctx.fill();
+
+  // ---- Girar hasta el premio que eligió el bot ----
+  let spun = false;
+  spinBtn.addEventListener("click", function () {
+    if (spun) return;
+    spun = true; spinBtn.disabled = true;
+    const segDeg = 360 / items.length;
+    const center = (win + 0.5) * segDeg;                      // centro del premio
+    const jitter = (Math.random() - 0.5) * segDeg * 0.6;      // un poco al azar dentro del trozo
+    const turns = 6 * 360;
+    const angle = turns + (360 - center) + jitter;            // deja el premio debajo de la flecha
+    canvas.style.transform = "rotate(" + angle + "deg)";
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
+  });
+
+  canvas.addEventListener("transitionend", showResult);
+
+  function showResult() {
+    spinBtn.style.display = "none";
+    document.getElementById("prize").textContent = "🎉 " + items[win];
+    const payBtn = document.getElementById("payBtn");
+    payBtn.textContent = "🔓 Desbloquear por " + price;
+    if (!/^https:\/\//i.test(pay)) { payBtn.style.display = "none"; }
+    payBtn.addEventListener("click", function () {
+      if (tg && tg.openLink) tg.openLink(pay); else window.open(pay, "_blank", "noopener");
+    });
+    document.getElementById("result").style.display = "flex";
+    subtitle.textContent = "¡La ruleta ha hablado!";
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+  }
+})();
+</script>
+</body>
+</html>
