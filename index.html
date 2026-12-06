@@ -58,8 +58,7 @@
   <div id="result">
     <p>You got:</p>
     <div id="prize"></div>
-    <button id="payBtn"></button>
-    <p>Not interested? You pay nothing.</p>
+    <p id="closing">Sending your link to the chat…</p>
   </div>
 
 <script>
@@ -71,14 +70,13 @@
   const q = new URLSearchParams(location.search);
   const items = (q.get("items") || "").split("|").map(s => s.trim()).filter(Boolean);
   const win = parseInt(q.get("win"), 10);
-  const pay = q.get("pay") || "";
-  const price = q.get("price") || "€15";
+  const token = q.get("t") || "";   // código de la tirada: se lo devolvemos al bot al terminar
 
   const spinBtn = document.getElementById("spinBtn");
   const subtitle = document.getElementById("subtitle");
 
   if (items.length < 2 || !Number.isInteger(win) || win < 0 || win >= items.length) {
-    subtitle.textContent = "Open the wheel from the Telegram bot (/get_roulette).";
+    subtitle.textContent = "Open the wheel from the Telegram bot (/start_roulette).";
     subtitle.className = "error";
     spinBtn.style.display = "none";
     return;
@@ -121,23 +119,32 @@
     const turns = 6 * 360;
     const angle = turns + (360 - center) + jitter;            // deja el premio debajo de la flecha
     canvas.style.transform = "rotate(" + angle + "deg)";
+    setTimeout(showResult, 5500);  // por si el navegador no avisa del final de la animación
     if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
   });
 
+  let done = false;
   canvas.addEventListener("transitionend", showResult);
 
   function showResult() {
+    if (done) return;
+    done = true;
     spinBtn.style.display = "none";
     document.getElementById("prize").textContent = "🎉 " + items[win];
-    const payBtn = document.getElementById("payBtn");
-    payBtn.textContent = "🔓 Unlock for " + price;
-    if (!/^https:\/\//i.test(pay)) { payBtn.style.display = "none"; }
-    payBtn.addEventListener("click", function () {
-      if (tg && tg.openLink) tg.openLink(pay); else window.open(pay, "_blank", "noopener");
-    });
     document.getElementById("result").style.display = "flex";
     subtitle.textContent = "The wheel has spoken!";
     if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+
+    // Tras un momento, la ruleta se cierra sola y avisa al bot,
+    // que manda el enlace del premio al chat.
+    setTimeout(function () {
+      if (tg && tg.sendData && token) {
+        tg.sendData(JSON.stringify({ t: token }));
+      } else {
+        document.getElementById("closing").textContent =
+          "Open the wheel with the 🎡 Spin button in the bot to get your link.";
+      }
+    }, 2000);
   }
 })();
 </script>
