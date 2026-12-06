@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Ruleta sorpresa</title>
+<title>Surprise wheel</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
@@ -45,21 +45,21 @@
 </style>
 </head>
 <body>
-  <h1>🎁 Contenido sorpresa</h1>
-  <p id="subtitle">Gira gratis y mira qué te toca</p>
+  <h1>🎁 Surprise content</h1>
+  <p id="subtitle">Spin for free and see what you get</p>
 
   <div class="wheel-wrap">
     <div class="pointer"></div>
     <canvas id="wheel" width="680" height="680"></canvas>
   </div>
 
-  <button id="spinBtn">🎡 ¡Girar!</button>
+  <button id="spinBtn">🎡 Spin!</button>
 
   <div id="result">
-    <p>Te ha tocado:</p>
+    <p>You got:</p>
     <div id="prize"></div>
     <button id="payBtn"></button>
-    <p>Si no te interesa, no pagas nada.</p>
+    <p>Not interested? You pay nothing.</p>
   </div>
 
 <script>
@@ -72,13 +72,13 @@
   const items = (q.get("items") || "").split("|").map(s => s.trim()).filter(Boolean);
   const win = parseInt(q.get("win"), 10);
   const pay = q.get("pay") || "";
-  const price = q.get("price") || "15 €";
+  const price = q.get("price") || "€15";
 
   const spinBtn = document.getElementById("spinBtn");
   const subtitle = document.getElementById("subtitle");
 
   if (items.length < 2 || !Number.isInteger(win) || win < 0 || win >= items.length) {
-    subtitle.textContent = "Abre la ruleta desde el bot de Telegram (/get_roulette).";
+    subtitle.textContent = "Open the wheel from the Telegram bot (/get_roulette).";
     subtitle.className = "error";
     spinBtn.style.display = "none";
     return;
@@ -130,13 +130,13 @@
     spinBtn.style.display = "none";
     document.getElementById("prize").textContent = "🎉 " + items[win];
     const payBtn = document.getElementById("payBtn");
-    payBtn.textContent = "🔓 Desbloquear por " + price;
+    payBtn.textContent = "🔓 Unlock for " + price;
     if (!/^https:\/\//i.test(pay)) { payBtn.style.display = "none"; }
     payBtn.addEventListener("click", function () {
       if (tg && tg.openLink) tg.openLink(pay); else window.open(pay, "_blank", "noopener");
     });
     document.getElementById("result").style.display = "flex";
-    subtitle.textContent = "¡La ruleta ha hablado!";
+    subtitle.textContent = "The wheel has spoken!";
     if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
   }
 })();
